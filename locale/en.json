@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Markdown editor",
+    "detail": "docs/DETAIL.md",
+    "description": "Edit workspace Markdown files directly in the right Sidebar instead of only previewing them. A .md or .markdown file opened from the file tree now opens in the editor, with syntax highlighting, line numbers, undo and redo, find, Tab indentation, and Enter that continues a list. Saving is automatic: the file is written 800 ms after you stop typing, and also when the editor loses focus or the tab goes away; Ctrl+S always saves immediately. The toolbar above the document shows a save-state control, and the status bar under it offers Save, an Autosave switch that turns automatic writing off, and an A- / A+ text-size control (11-24 px, remembered and applied to every open editor at once). Edit only happens inside the current Session workspace, for files up to 2 MB and 5000 lines, and only for uniform LF or CRLF files: anything else stays visible but read-only, with the reason in a banner. Existing writes are never overwritten silently - if the file changed on disk while you had unsaved edits, a conflict banner offers Keep mine or Use disk. The original line endings, byte-order mark, and trailing newline are preserved, so an edit shows up as a single changed line in git diff. To read the rendered document again, pick the shipped Markdown viewer from the document toolbar's viewer menu; this plugin does not replace that preview."
+  }
+}

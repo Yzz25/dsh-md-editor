@@ -1,0 +1,4 @@
+# dsh-md-editor bundle patch: one package, a Host half and a browser half
+- insert:
+    - id: md-editor
+      name: 'dsh-md-editor'

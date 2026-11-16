@@ -1,0 +1,210 @@
+/* The Markdown editor body. Every color is a host theme token, so both themes work unchanged. */
+
+.md-editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.md-editor-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.md-editor-host .cm-editor {
+  height: 100%;
+}
+
+.md-editor-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.md-editor-banner[data-tone='conflict'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, var(--dsw-alias-bg-layer-1));
+}
+
+.md-editor-banner[data-tone='error'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, var(--dsw-alias-bg-layer-1));
+}
+
+.md-editor-banner-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.md-editor-banner-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.md-editor-button {
+  flex: none;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.md-editor-button:hover {
+  border-color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-brand-primary);
+}
+
+.md-editor-button[data-variant='primary'] {
+  color: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-brand-primary);
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.md-editor-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+  color: var(--dsw-alias-state-idle-primary);
+  border-color: var(--dsw-alias-border-l1);
+}
+
+.md-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 3px 10px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-1);
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.md-editor-foot .md-editor-button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.md-editor-foot .md-editor-button .md-editor-dot {
+  margin-right: 5px;
+}
+
+.md-editor-foot .md-editor-button[data-state='on'] .md-editor-dot {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.md-editor-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.md-editor-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-idle-primary);
+}
+
+.md-editor-state[data-state='saved'] .md-editor-dot,
+.md-editor-state[data-state='synced'] .md-editor-dot {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.md-editor-state[data-state='dirty'] .md-editor-dot,
+.md-editor-state[data-state='saving'] .md-editor-dot {
+  background: var(--dsw-alias-state-warn-primary);
+}
+
+.md-editor-state[data-state='error'] .md-editor-dot,
+.md-editor-state[data-state='conflict'] .md-editor-dot {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+.md-editor-stat {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-editor-font {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.md-editor-font .md-editor-button {
+  min-width: 18px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+}
+
+.md-editor-font-value {
+  min-width: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary);
+}
+
+.md-editor-foot .md-editor-button {
+  padding: 1px 8px;
+  font-size: 11px;
+  border-radius: 5px;
+}
+
+/* The header control in the document toolbar, beside the preview's own tools. */
+.md-editor-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.md-editor-tool:hover {
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.md-editor-tool[data-state='saved'] .md-editor-dot {
+  background: var(--dsw-alias-state-success-primary);
+}
+
+.md-editor-tool[data-state='dirty'] .md-editor-dot,
+.md-editor-tool[data-state='saving'] .md-editor-dot {
+  background: var(--dsw-alias-state-warn-primary);
+}
+
+.md-editor-tool[data-state='conflict'] .md-editor-dot,
+.md-editor-tool[data-state='error'] .md-editor-dot {
+  background: var(--dsw-alias-state-error-primary);
+}
