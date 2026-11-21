@@ -58,6 +58,35 @@ Install the directory as a local bundle and enable **Markdown 编辑器** /
 **Markdown editor** in **Plugins**. The Host half adds the `/md-editor` route;
 the browser half activates once the document preview is loaded.
 
+## Troubleshooting
+
+**`dsh: cannot resolve profile bundle "dsh-md-editor" from the dsh installation
+or <profile>` — the plugin row reads “not running / package unavailable”.**
+A profile can install this bundle by linking its directory
+(`dsh-md-editor: link:<path>` in the profile's `package.json`). Moving, renaming,
+or deleting that directory leaves the link dangling: the profile's
+`node_modules/dsh-md-editor` junction still points at the old path, so the
+bundle cannot be resolved at boot, and the Desktop profile cannot be repaired
+from the CLI (it is owned by the Electron application).
+
+Fix it without losing the profile:
+
+1. Restore the source at the exact path the link records:
+   `git clone https://github.com/Yzz25/dsh-md-editor.git <path>`.
+2. Confirm the link resolves: the profile's `node_modules/dsh-md-editor/package.json`
+   opens and its `name` is `dsh-md-editor`.
+3. In **Plugins**, disable and re-enable **Markdown editor**, or restart the
+   application, so the Host rows are re-read.
+4. `POST /md-editor` answering `{"ok":false,"code":"UNAUTHORIZED"}` proves the
+   Host half is mounted (the route rejects an unauthenticated browser request).
+
+To stop depending on a local directory, install from Git instead:
+`dsh plugin --profile <profile> add github:Yzz25/dsh-md-editor`.
+
+**The bundle is skipped for a version mismatch.** `dsh.engines.dsh` declares
+`>=0.2.0`; a newer incompatible runtime reports the required range and offers an
+exact-version exemption in **Plugins** rather than failing silently.
+
 ## Usage (中文说明)
 
 The complete Chinese guide — interface, shortcuts, autosave versus manual save,

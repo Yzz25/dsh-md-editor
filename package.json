@@ -14,6 +14,9 @@
     "./icon": "./icon.svg"
   },
   "dsh": {
+    "engines": {
+      "dsh": ">=0.2.0"
+    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -42,6 +45,9 @@
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.2.0"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.1",
