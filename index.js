@@ -83,8 +83,61 @@ async function readJson(req) {
  */
 function rejectionOf(ctx, req) {
   const connection = ctx.get('connection')
-  if (typeof connection?.requestRejection !== 'function') return 403
-  return connection.requestRejection({ headers: req.headers })
+  // Older DSH releases exposed an explicit source check; keep honouring it when present.
+  if (typeof connection?.requestRejection === 'function') {
+    return connection.requestRejection({ headers: req.headers })
+  }
+  // DSH 0.3.0-rc.3 no longer exposes requestRejection. The WebServer now runs
+  // the same Host/Origin fence and authentication from its authorize hook
+  // before dispatching a route whose auth policy is `required` (see apply).
+  // Returning 403 here without the old helper rejected every authenticated request.
+  return undefined
+}
+
+/**
+ * Normalize a Windows drive path carrying URL-style leading slashes.
+ *
+ * File links authored as `/C:/Users/…` arrive in the Session file address with
+ * that leading slash intact. The filesystem resolves it as the current drive
+ * root, so `stat`, `read`, `readBytes` and the change watch report not-found
+ * for a file that the drive-rooted `C:/Users/…` spelling reads normally.
+ * Only slashes directly in front of a drive letter are removed; POSIX absolute
+ * paths (`/home/…`) and workspace-relative paths keep their meaning.
+ * @param {unknown} path - a candidate path.
+ * @returns {unknown} the drive-rooted spelling when applicable, else the input.
+ */
+function normalizeWindowsDrivePath(path) {
+  return typeof path === 'string' ? path.replace(/^\/+(?=[A-Za-z]:[\\/])/, '') : path
+}
+
+/** Marker set on the workspace-files service once this package wrapped it. */
+const NORMALIZED_MARKER = Symbol.for('dsh-md-editor.windowsDrivePathFix')
+
+/**
+ * Apply the drive-path normalization at the shared workspace-files service.
+ *
+ * The Sidebar's file metadata, the built-in previews and their change feeds
+ * all reach the same `stat`/`read`/`readBytes`/`list`/`changes` methods. A
+ * compatibility fix only in the editor body would leave the surrounding tab
+ * saying the file does not exist; normalizing here fixes the whole resource,
+ * for every caller. Paths are the second argument of each of these methods.
+ * @param {object} scope - a context in which `workspaceFiles` is available.
+ */
+function normalizeWorkspaceFilePaths(scope) {
+  const files = scope.get('workspaceFiles')
+  if (files === undefined || files === null || files[NORMALIZED_MARKER] === true) return
+  for (const method of ['stat', 'read', 'readBytes', 'list', 'changes']) {
+    const original = files[method]
+    if (typeof original !== 'function') continue
+    Object.defineProperty(files, method, {
+      configurable: true,
+      writable: true,
+      value: function (workspaceFileScope, path, ...rest) {
+        return original.call(this, workspaceFileScope, normalizeWindowsDrivePath(path), ...rest)
+      },
+    })
+  }
+  Object.defineProperty(files, NORMALIZED_MARKER, { value: true, configurable: true })
 }
 
 /**
@@ -216,9 +269,17 @@ async function handle(ctx, req, res) {
  * @param {object} ctx - the plugin context.
  */
 export function apply(ctx) {
+  // Windows file links can carry a leading slash in front of the drive letter;
+  // normalize that spelling for the shared workspace-files service.
+  ctx.inject(['workspaceFiles'], (scope) => { normalizeWorkspaceFilePaths(scope) })
+
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: PREFIX,
+    // The WebServer authenticates the caller and applies the Host/Origin fence
+    // before this handler runs; without the explicit policy it defaults to
+    // required today and this keeps that contract stable.
+    auth: 'required',
     handler: (req, res) => {
       void handle(ctx, req, res).catch((error) => {
         // A handler must answer; anything unexpected is a request-level failure.

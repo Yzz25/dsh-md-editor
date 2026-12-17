@@ -27,5 +27,22 @@ export function parseAddress(address) {
   } catch {
     // A malformed escape keeps the raw path; the read then fails with a message.
   }
-  return { sessionId, path }
+  return { sessionId, path: normalizeSessionPath(path) }
+}
+
+/**
+ * Strip URL-style leading slashes in front of a Windows drive letter.
+ *
+ * A file reference authored as `/C:/Users/…` reaches the resource address as
+ * `session/<id>//C:/Users/…`, so the decoded path starts with `/C:/`. The
+ * workspace-files host resolves that against the current drive root and
+ * answers `not-found`; the drive-rooted `C:/Users/…` spelling resolves to the
+ * real file. Only the extra slashes before a drive letter are removed, so
+ * POSIX absolute paths (`/home/…`) and workspace-relative paths keep their
+ * meaning.
+ * @param {string} path - the decoded path from the address.
+ * @returns {string} the path to send to the workspace-files host.
+ */
+function normalizeSessionPath(path) {
+  return path.replace(/^\/+(?=[A-Za-z]:[\\/])/, '')
 }

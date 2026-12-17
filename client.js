@@ -34,7 +34,24 @@ function parseAddress(address) {
   } catch {
     // A malformed escape keeps the raw path; the read then fails with a message.
   }
-  return { sessionId, path }
+  return { sessionId, path: normalizeSessionPath(path) }
+}
+
+/**
+ * Strip URL-style leading slashes in front of a Windows drive letter.
+ *
+ * A file reference authored as `/C:/Users/…` reaches the resource address as
+ * `session/<id>//C:/Users/…`, so the decoded path starts with `/C:/`. The
+ * workspace-files host resolves that against the current drive root and
+ * answers `not-found`; the drive-rooted `C:/Users/…` spelling resolves to the
+ * real file. Only the extra slashes before a drive letter are removed, so
+ * POSIX absolute paths (`/home/…`) and workspace-relative paths keep their
+ * meaning.
+ * @param {string} path - the decoded path from the address.
+ * @returns {string} the path to send to the workspace-files host.
+ */
+function normalizeSessionPath(path) {
+  return path.replace(/^\/+(?=[A-Za-z]:[\\/])/, '')
 }
 
 /**
@@ -4112,10 +4129,6 @@ class StyleModule {
     this.rules = [];
     let {finish} = options || {};
 
-    function splitSelector(selector) {
-      return /^@/.test(selector) ? [selector] : selector.split(/,\s*/)
-    }
-
     function render(selectors, spec, target, isKeyframes) {
       let local = [], isAt = /^@(\w+)\b/.exec(selectors[0]), keyframes = isAt && isAt[1] == "keyframes";
       if (isAt && spec == null) return target.push(selectors[0] + ";")
@@ -4128,7 +4141,8 @@ class StyleModule {
           if (!isAt) throw new RangeError("The value of a property (" + prop + ") should be a primitive value.")
           render(splitSelector(prop), value, local, keyframes);
         } else if (value != null) {
-          local.push(prop.replace(/_.*/, "").replace(/[A-Z]/g, l => "-" + l.toLowerCase()) + ": " + value + ";");
+          if (!/^--/.test(prop)) prop = prop.replace(/_.*/, "").replace(/[A-Z]/g, l => "-" + l.toLowerCase());
+          local.push(prop + ": " + value + ";");
         }
       }
       if (local.length || keyframes) {
@@ -4174,6 +4188,34 @@ class StyleModule {
     else if (nonce) set.setNonce(nonce);
     set.mount(Array.isArray(modules) ? modules : [modules], root);
   }
+}
+
+function splitSelector(selector) {
+  if (/^@/.test(selector)) return [selector]
+  // Superficially tokenize the selector to find top-level commas
+  let result = [], depth = 0, inStr = null, lastNonSpace = 0, cut = 0;
+  for (let i = 0; i < selector.length; i++) {
+    let next = selector[i];
+    if (next == "\\") {
+      i++;
+    } else if (next == '"' || next == "'") {
+      if (next == inStr) inStr = false;
+      else if (!inStr) inStr = next;
+    } else if ((next == "[" || next == "(") && !inStr) {
+      depth++;
+    } else if ((next == "]" || next == ")") && !inStr) {
+      depth--;
+    } else if (next == "," && !depth && !inStr) {
+      result.push(selector.slice(cut, lastNonSpace));
+      cut = i + 1;
+    }
+
+    if (/\S/.test(next)) lastNonSpace = i + 1;
+    else if (i == cut) cut++;
+  }
+  result.push(selector.slice(cut, lastNonSpace));
+
+  return result
 }
 
 let adoptedSet = new Map; //<Document, StyleSet>
@@ -16374,7 +16416,7 @@ class TreeFragment {
                     let cut = nextF;
                     if (pos >= cut.from || nextPos <= cut.to || off) {
                         let fFrom = Math.max(cut.from, pos) - off, fTo = Math.min(cut.to, nextPos) - off;
-                        cut = fFrom >= fTo ? null : new TreeFragment(fFrom, fTo, cut.tree, cut.offset + off, cI > 0, !!nextC);
+                        cut = fFrom >= fTo ? null : new TreeFragment(fFrom, fTo, cut.tree, cut.offset + off, cut.openStart || cI > 0, cut.openEnd || !!nextC);
                     }
                     if (cut)
                         result.push(cut);
@@ -16471,6 +16513,16 @@ class ActiveOverlay {
     }
 }
 const stoppedInner = new NodeProp({ perNode: true });
+// The state of the walk that finds nested regions, kept between
+// advance() calls.
+class InnerScan {
+    constructor(fragments, cursor) {
+        this.cursor = cursor;
+        this.overlay = null;
+        this.covered = null;
+        this.fragmentCursor = new FragmentCursor$2(fragments);
+    }
+}
 class MixedParse {
     constructor(base, nest, input, fragments, ranges) {
         this.nest = nest;
@@ -16480,6 +16532,7 @@ class MixedParse {
         this.inner = [];
         this.innerDone = 0;
         this.baseTree = null;
+        this.scan = null;
         this.stoppedAt = null;
         this.baseParse = base;
     }
@@ -16490,7 +16543,12 @@ class MixedParse {
                 return null;
             this.baseParse = null;
             this.baseTree = done;
-            this.startInner();
+            this.scan = new InnerScan(this.fragments, new TreeCursor(new TreeNode(done, this.ranges[0].from, 0, null), IterMode.IncludeAnonymous | IterMode.IgnoreMounts));
+        }
+        if (this.scan) {
+            if (!this.scanInner())
+                return null;
+            this.scan = null;
             if (this.stoppedAt != null)
                 for (let inner of this.inner)
                     inner.parse.stopAt(this.stoppedAt);
@@ -16518,6 +16576,13 @@ class MixedParse {
         if (this.baseParse)
             return 0;
         let pos = this.input.length;
+        if (this.scan) {
+            // Everything before the walk's position has been looked at, except
+            // what open overlays still collect ranges for.
+            pos = this.scan.cursor.from;
+            for (let o = this.scan.overlay; o; o = o.prev)
+                pos = Math.min(pos, o.start);
+        }
         for (let i = this.innerDone; i < this.inner.length; i++) {
             if (this.inner[i].from < pos)
                 pos = Math.min(pos, this.inner[i].parse.parsedPos);
@@ -16532,12 +16597,19 @@ class MixedParse {
             for (let i = this.innerDone; i < this.inner.length; i++)
                 this.inner[i].parse.stopAt(pos);
     }
-    startInner() {
-        let fragmentCursor = new FragmentCursor$2(this.fragments);
-        let overlay = null;
-        let covered = null;
-        let cursor = new TreeCursor(new TreeNode(this.baseTree, this.ranges[0].from, 0, null), IterMode.IncludeAnonymous | IterMode.IgnoreMounts);
-        scan: for (let nest, isCovered;;) {
+    // Continue the walk that finds nested regions. Returns true when
+    // it's done, false when it stopped to let advance() return.
+    scanInner() {
+        let scan = this.scan, { fragmentCursor, cursor } = scan;
+        let { overlay, covered } = scan;
+        let work = 0;
+        walk: for (let nest, isCovered;;) {
+            if (work >= 2000 /* Scan.Work */) {
+                scan.overlay = overlay;
+                scan.covered = covered;
+                return false;
+            }
+            work++;
             let enter = true, range;
             if (this.stoppedAt != null && cursor.from >= this.stoppedAt) {
                 enter = false;
@@ -16575,8 +16647,10 @@ class MixedParse {
                 else {
                     let ranges = punchRanges(this.ranges, nest.overlay ||
                         (cursor.from < cursor.to ? [new Range(cursor.from, cursor.to)] : []));
-                    if (ranges.length)
+                    if (ranges.length) {
                         checkRanges(ranges);
+                        work += 20 /* Scan.StartCost */;
+                    }
                     if (ranges.length || !nest.overlay)
                         this.inner.push(new InnerParse(nest.parser, ranges.length ? nest.parser.startParse(this.input, enterFragments(oldMounts, ranges), ranges)
                             : nest.parser.startParse(""), nest.overlay ? nest.overlay.map(r => new Range(r.from - cursor.from, r.to - cursor.from)) : null, !!nest.bracketed, cursor.tree, ranges.length ? ranges[0].from : cursor.from));
@@ -16608,11 +16682,12 @@ class MixedParse {
                     if (cursor.nextSibling())
                         break;
                     if (!cursor.parent())
-                        break scan;
+                        break walk;
                     if (overlay && !--overlay.depth) {
                         let ranges = punchRanges(this.ranges, overlay.ranges);
                         if (ranges.length) {
                             checkRanges(ranges);
+                            work += 20 /* Scan.StartCost */;
                             this.inner.splice(overlay.index, 0, new InnerParse(overlay.parser, overlay.parser.startParse(this.input, enterFragments(overlay.mounts, ranges), ranges), overlay.ranges.map(r => new Range(r.from - overlay.start, r.to - overlay.start)), overlay.bracketed, overlay.target, ranges[0].from));
                         }
                         overlay = overlay.prev;
@@ -16622,6 +16697,7 @@ class MixedParse {
                 }
             }
         }
+        return true;
     }
 }
 function checkCover(covered, from, to) {

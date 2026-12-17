@@ -18,10 +18,20 @@ and when the tab goes away); `Ctrl+S` always saves now.
   editor** — scroll offset, caret, focus, and an in-progress input-method
   composition all survive.
 - **The write channel** — the Sidebar's file Remote is read-only, so the Host
-  half adds `POST /md-editor`: re-authorized on every request
-  (`ctx.connection.requestRejection`), fenced to the Session's workspace
+  half adds `POST /md-editor`: registered as an authenticated WebServer route
+  (`auth: 'required'`, so the Host/Origin fence and caller authentication run
+  before dispatch; older releases that expose `ctx.connection.requestRejection`
+  are still checked with it), fenced to the Session's workspace
   (`ctx.fs.contains`), and written with `ctx.fs.writeText` under a
   `replaceIfVersion` guard plus the Session's sandbox policy.
+- **Windows drive paths** — file links spelled with a leading slash before the
+  drive letter (`/C:/Users/…`, which arrive as
+  `…/session/<id>//C:/Users/…`) are normalized to `C:/Users/…` before the
+  workspace-files host resolves them. The editor's own reads strip the extra
+  slash, and the Host half applies the same normalization to the shared
+  `workspaceFiles` `stat`/`read`/`readBytes`/`list`/`changes` methods so the
+  Sidebar metadata, the built-in previews and the change feed agree with the
+  editor. POSIX, UNC and workspace-relative paths are untouched.
 - **Fidelity** — the byte-order mark, the line-ending style, and the trailing
   newline are restored on write, so an edit is a one-line diff.
 - **Input methods** — an unfinished composition is never written or replaced: the
